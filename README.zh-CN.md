@@ -17,7 +17,7 @@
 
 ## Fedora 安装补丁驱动
 
-以下步骤会从源码构建并安装修改后的 `libfprint`。需要 Fedora 管理员权限安装依赖和写入 `/usr`。
+以下步骤会从源码构建修改后的 `libfprint`。需要 Fedora 管理员权限安装依赖并配置 `fprintd`。
 
 ### 1. 安装依赖
 
@@ -42,28 +42,33 @@ git clone --depth 1 \
   ./libfprint-9924
 ```
 
-### 3. 应用补丁并安装
+### 3. 应用补丁并持久化安装（Fedora x86_64）
 
 ```bash
 ./scripts/apply-patch.sh ./libfprint-9924
-./scripts/build-install.sh ./libfprint-9924
+./scripts/install-fedora-fpc9924.sh
 ```
 
-脚本在 Fedora 上默认使用 `--prefix=/usr` 和 `--libdir=lib64`。如需覆盖安装路径，可设置：
+如果补丁此前已应用，例如从 Fedora 44 升级到 Fedora 45 后恢复驱动，直接运行安装脚本即可。如果补丁上下文不匹配，请使用与补丁相符的上游源码版本。
+
+安装脚本在独立的 `build-fpc9924-fedora` 目录编译，不复用旧的 `build-fpc9924`，避免旧构建缓存仍指向搬迁前的路径（如 `~/temp`）。运行时只有 `fprintd` 通过 `/etc/systemd/system/fprintd.service.d/60-fpc9924.conf` 加载 `/usr/local/lib64/fpc9924/libfprint-2.so.2`。它不依赖源码目录，也不会覆盖 Fedora RPM 管理的库和规则或删除已录入的指纹。`fprintd` 仍由 D-Bus 按需启动，不需要执行 `systemctl enable`。
+
+安装后先确认原有指纹仍可列出，再用已录入的手指验证：
 
 ```bash
-MESON_PREFIX=/usr MESON_LIBDIR=lib64 ./scripts/build-install.sh ./libfprint-9924
+lsusb -d 10a5:9924
+fprintd-list "$USER"
+fprintd-verify -f right-index-finger "$USER"
 ```
 
-安装后可以重启服务并检查设备：
+Fedora 更新不会替换这份独立的补丁库，也不会自动给它打安全补丁。升级系统后请重新验证；如果 `fprintd` 不兼容旧的补丁库，请用兼容源码重建，或回退到 Fedora 的系统库：
 
 ```bash
+sudo rm -f /etc/systemd/system/fprintd.service.d/60-fpc9924.conf \
+  /usr/local/lib64/fpc9924/libfprint-2.so.2
+sudo systemctl daemon-reload
 sudo systemctl restart fprintd
-lsusb | grep -i 10a5:9924
-systemctl --no-pager status fprintd
 ```
-
-如果 `apply-patch.sh` 提示补丁已经应用或上下文不匹配，请重新克隆干净的上游源码。该补丁基于特定的上游版本，未来版本可能需要手工调整。
 
 ## 命令行录入和验证
 
@@ -95,7 +100,8 @@ fprintd-delete "$USER"
 驱动构建完成后，可以运行不需要传感器的回归测试：
 
 ```bash
-python3 scripts/test-fpc-identity.py ./libfprint-9924
+FPC9924_BUILD_DIR=./libfprint-9924/build-fpc9924-fedora \
+  python3 scripts/test-fpc-identity.py ./libfprint-9924
 ```
 
 ## GTK4 指纹管理器

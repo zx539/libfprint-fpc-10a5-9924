@@ -17,6 +17,7 @@ libfprint-fpc-10a5-9924/
 ├── scripts/
 │   ├── apply-patch.sh
 │   ├── build-install.sh
+│   ├── install-fedora-fpc9924.sh
 │   └── smoke-test.sh
 └── README.md
 ```
@@ -68,7 +69,7 @@ fprintd-list "$USER"
 fprintd-verify -f right-index-finger "$USER"
 ```
 
-Fedora 44 dependencies:
+Fedora dependencies:
 
 ```bash
 sudo dnf install -y \
@@ -80,11 +81,26 @@ sudo dnf install -y \
   fprintd fprintd-pam python3-gobject gtk4
 ```
 
-Fedora build/install behavior:
+### Persistent install on Fedora x86_64
 
-- `scripts/build-install.sh` now sets explicit Meson `--prefix` and `--libdir`.
-- On Fedora, defaults are `--prefix=/usr` and `--libdir=lib64`.
-- You can override them with `MESON_PREFIX` and `MESON_LIBDIR`.
+Use this instead of `build-install.sh` on Fedora, after applying the patch. If recovering after a Fedora upgrade and the source is already patched, do not reapply it.
+
+```bash
+./scripts/install-fedora-fpc9924.sh
+fprintd-list "$USER"
+fprintd-verify -f right-index-finger "$USER"
+```
+
+The script uses a separate `build-fpc9924-fedora` directory rather than reusing the old Meson cache, which may point to a previous checkout location. It installs the patched library in `/usr/local/lib64/fpc9924` and a drop-in at `/etc/systemd/system/fprintd.service.d/60-fpc9924.conf` so that only `fprintd` loads it. Fedora's RPM-managed library, the service's D-Bus activation, and existing enrollments are unchanged. The installed files do not depend on the source checkout.
+
+Fedora package updates do not replace or patch the private library. Verify fingerprint matching after upgrades and rebuild against compatible sources as needed. To return to the Fedora library:
+
+```bash
+sudo rm -f /etc/systemd/system/fprintd.service.d/60-fpc9924.conf \
+  /usr/local/lib64/fpc9924/libfprint-2.so.2
+sudo systemctl daemon-reload
+sudo systemctl restart fprintd
+```
 
 Delete behavior in `fprintd`:
 
@@ -107,6 +123,9 @@ After building the driver, run the callback regression tests without a sensor:
 ```bash
 python3 scripts/test-fpc-identity.py ./libfprint-9924
 ```
+
+For the persistent Fedora build, prefix the command with
+`FPC9924_BUILD_DIR=./libfprint-9924/build-fpc9924-fedora`.
 
 ## Security / TLS Status
 

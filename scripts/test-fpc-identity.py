@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile real patched FPC callbacks against an existing libfprint build."""
+import os
 import pathlib
 import shlex
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 source = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else root / "libfprint-9924").resolve()
-build = source / "build-fpc9924"
+build = pathlib.Path(os.environ.get("FPC9924_BUILD_DIR", source / "build-fpc9924")).resolve()
 subprocess.run(["ninja", "-C", str(build)], check=True)
 packages = ["gio-unix-2.0", "gusb", "json-glib-1.0"]
 flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", *packages], text=True))
